@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Monitoring Suhu & Kelembapan Wayang Kulit - UGM</title>
+
+    <!-- MQTT & Chart.js -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+      :root {
+        --brand: #003d7a;
+        --ok: #14a44d;
+        --bad: #d91e18;
+        --card: #fff;
+        --bg: #f5f7fb;
+        --text: #111;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      header {
+        background: linear-gradient(120deg, var(--brand), #1a5fb4);
+        color: #fff;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+      }
+      .header-inner {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        text-align: center;
+      }
+      .logo {
+        height: 46px;
+        width: 46px;
+        border-radius: 50%;
+        object-fit: contain;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      }
+      .logo-fallback {
+        height: 46px;
+        width: 46px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        background: #fff;
+        color: var(--brand);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 800;
+      }
+      .container {
+        max-width: 1080px;
+        margin: 16px auto;
+        padding: 0 16px;
+      }
+      .card {
+        background: var(--card);
+        border-radius: 14px;
+        padding: 16px 20px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+        margin-bottom: 14px;
+      }
+      .metric {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin: 6px 0;
+      }
+      .value {
+        font-size: 1.5rem;
+        font-weight: 700;
+      }
+      .pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-weight: 700;
+      }
+      .ok {
+        background: #e8f6ee;
+        color: var(--ok);
+      }
+      .bad {
+        background: #fde9e9;
+        color: var(--bad);
+      }
+      .status {
+        font-size: 0.9rem;
+        opacity: 0.8;
+        margin-top: 6px;
+      }
+      canvas {
+        width: 100%;
+        height: 360px !important;
+      }
+      footer {
+        text-align: center;
+        font-size: 0.85rem;
+        opacity: 0.7;
+        margin: 18px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <!-- Logo UGM: pakai ugm_logo.png; kalau gagal, tampilkan fallback -->
+        <img id="ugmLogo" class="logo" src="ugm_logo.png" alt="UGM" onerror="this.style.display='none';document.getElementById('logoFallback').style.display='inline-flex'" />
+        <span id="logoFallback" class="logo-fallback" style="display: none">UGM</span>
+
+        <h1>Alat Monitoring & Kontrol Suhu Penyimpanan Wayang Kulit</h1>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="card">
+        <div class="metric">
+          <div>Suhu</div>
+          <div id="t" class="value">-- °C</div>
+        </div>
+        <div class="metric">
+          <div>Kelembapan</div>
+          <div id="h" class="value">-- %</div>
+        </div>
+        <div class="metric">
+          <div>Status Relay</div>
+          <div id="r" class="pill">--</div>
+        </div>
+        <div id="upd" class="status">Menghubungkan ke broker...</div>
+      </div>
+
+      <div class="card">
+        <canvas id="chart"></canvas>
+      </div>
+
+      <footer>© 2025 Universitas Gadjah Mada — IoT ESP32 DHT22 Wayang Kulit</footer>
+    </div>
+
+    <script>
+      /* --- Konfigurasi HiveMQ --- */
+      const BROKER_URL = "wss://broker.hivemq.com:8884/mqtt";
+      const TOPIC = "kampus/esp32/yourtopic123"; // topik default
+
+      /* --- Elemen UI --- */
+      const tEl = document.getElementById("t");
+      const hEl = document.getElementById("h");
+      const rEl = document.getElementById("r");
+      const updEl = document.getElementById("upd");
+
+      /* --- Chart --- */
+      const ctx = document.getElementById("chart").getContext("2d");
+      const chartData = {
+        labels: [],
+        datasets: [
+          { label: "Suhu (°C)", data: [], borderColor: "#1e88e5", borderWidth: 2, tension: 0.25 },
+          { label: "Kelembapan (%)", data: [], borderColor: "#2ecc71", borderWidth: 2, tension: 0.25 },
+        ],
+      };
+      const chart = new Chart(ctx, {
+        type: "line",
+        data: chartData,
+        options: { plugins: { legend: { display: true } }, scales: { x: { ticks: { autoSkip: true, maxTicksLimit: 8 } }, y: { beginAtZero: false } } },
+      });
+
+      /* --- MQTT --- */
+      const clientId = "web-wayang-" + Math.random().toString(16).slice(2);
+      const client = mqtt.connect(BROKER_URL, { clientId, clean: true });
+
+      client.on("connect", () => {
+        updEl.textContent = "Terhubung • Subscribe: " + TOPIC;
+        client.subscribe(TOPIC);
+      });
+
+      client.on("message", (topic, payload) => {
+        try {
+          const j = JSON.parse(payload.toString());
+          const t = parseFloat(j.temperature);
+          const h = parseFloat(j.humidity);
+          const r = j.relay === true || j.relay === "true";
+
+          if (!isNaN(t)) tEl.textContent = t.toFixed(1) + " °C";
+          if (!isNaN(h)) hEl.textContent = h.toFixed(1) + " %";
+
+          rEl.textContent = r ? "ON" : "OFF";
+          rEl.className = "pill " + (r ? "ok" : "bad");
+
+          const ts = new Date().toLocaleTimeString();
+          chartData.labels.push(ts);
+          chartData.datasets[0].data.push(t);
+          chartData.datasets[1].data.push(h);
+          if (chartData.labels.length > 50) {
+            chartData.labels.shift();
+            chartData.datasets.forEach((d) => d.data.shift());
+          }
+          chart.update();
+
+          updEl.textContent = "Update: " + ts;
+        } catch (e) {
+          updEl.textContent = "Data tidak valid";
+          console.error(e);
+        }
+      });
+
+      client.on("error", () => (updEl.textContent = "Koneksi error"));
+      client.on("close", () => (updEl.textContent = "Koneksi terputus"));
+    </script>
+  </body>
+</html>
