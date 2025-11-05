@@ -3848,10 +3848,10 @@
 			)
 		)
 		(pin "2"
-			(uuid "89a5d4df-0936-4f0e-bbe7-829c520acb40")
+			(uuid "89a5d4df-0936-4f0e-bbe7-829c520acb41")
 		)
 		(pin "1"
-			(uuid "7712dc78-3159-43b1-94dd-5ba213812771")
+			(uuid "7712dc78-3159-43b1-94dd-5ba213812772")
 		)
 		(instances
 			(project ""
@@ -3954,7 +3954,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 156.21 120.65 0)
 			(effects
 				(font
@@ -4625,7 +4625,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
 			(at 120.65 132.08 0)
 			(effects
 				(font
@@ -4653,10 +4653,10 @@
 			)
 		)
 		(pin "1"
-			(uuid "fc94773f-b491-4ed1-b36a-99c2ada6f4e8")
+			(uuid "fc94773f-b491-4ed1-b36a-99c2ada6f4e9")
 		)
 		(pin "2"
-			(uuid "db17fa54-b9ca-434d-8e44-562296d6ed59")
+			(uuid "db17fa54-b9ca-434d-8e44-562296d6ed5a")
 		)
 		(instances
 			(project ""
